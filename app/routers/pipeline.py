@@ -75,6 +75,8 @@ async def get_pipeline(pipeline_id: uuid.UUID):
             select(Pipeline).where(Pipeline.id == pipeline_id)
         )
         pipeline = result.scalar_one_or_none()
+        if not pipeline:
+            raise HTTPException(status_code=404, detail="Pipeline not found")
         return pipeline
 
 
