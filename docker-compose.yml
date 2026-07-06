@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: nodeflow
+      POSTGRES_PASSWORD: nodeflow
+      POSTGRES_DB: nodeflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nodeflow:nodeflow@db:5432/nodeflow
+      APP_TITLE: Node Flow Service
+      DEBUG: "true"
+    depends_on:
+      - db
+
+volumes:
+  pgdata:
