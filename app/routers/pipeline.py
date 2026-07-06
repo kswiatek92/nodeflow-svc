@@ -28,6 +28,7 @@ def _compute_hash(config: dict) -> str:
 async def _get_downstream_nodes(session, pipeline_id, node_id):
     """Get all downstream node IDs via BFS."""
     queue = [node_id]
+    visited = {node_id}
     downstream = []
 
     while queue:
@@ -41,8 +42,10 @@ async def _get_downstream_nodes(session, pipeline_id, node_id):
         edges = list(result.scalars().all())
 
         for edge in edges:
-            downstream.append(edge.to_node_id)
-            queue.append(edge.to_node_id)
+            if edge.to_node_id not in visited:
+                downstream.append(edge.to_node_id)
+                queue.append(edge.to_node_id)
+                visited.add(edge.to_node_id)
 
     return downstream
 
@@ -246,7 +249,12 @@ async def add_edge(pipeline_id: uuid.UUID, payload: CreateEdgePayload):
         print(
             f"Adding edge {payload.from_node_id} -> {payload.to_node_id}"
         )
-
+        downstream = await _get_downstream_nodes(session, pipeline_id, payload.to_node_id)
+        if payload.from_node_id in downstream:
+            raise HTTPException(
+                status_code=409,
+                detail="Adding this edge would create a cycle",
+            )
         edge = Edge(
             pipeline_id=pipeline_id,
             from_node_id=payload.from_node_id,
