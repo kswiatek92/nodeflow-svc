@@ -25,6 +25,30 @@ def _compute_hash(config: dict) -> str:
     return hashlib.sha256(config_str.encode()).hexdigest()
 
 
+async def _compute_effective_hash(session, node) -> str:
+    result = await session.execute(
+        select(Edge).where(
+            Edge.pipeline_id == node.pipeline_id,
+            Edge.to_node_id == node.id,
+        )
+    )
+    parent_ids = [edge.from_node_id for edge in result.scalars().all()]
+
+    if not parent_ids:
+        return node.config_hash
+
+    parents_result = await session.execute(
+        select(Node).where(Node.id.in_(parent_ids))
+    )
+    upstream_hashes = sorted(
+        parent.effective_hash for parent in parents_result.scalars().all()
+    )
+
+    return _compute_hash(
+        {"config_hash": node.config_hash, "upstream": upstream_hashes}
+    )
+
+
 async def _get_downstream_nodes(session, pipeline_id, node_id):
     """Get all downstream node IDs via BFS."""
     queue = [node_id]
@@ -218,6 +242,7 @@ async def update_node_config(
 
         node.config = payload.config
         node.config_hash = _compute_hash(payload.config)
+        node.effective_hash = await _compute_effective_hash(session, node)
 
         await session.commit()
         await session.refresh(node)
