@@ -344,7 +344,7 @@ async def compute_node(pipeline_id: uuid.UUID, node_id: uuid.UUID):
             node_id=node_id,
             pipeline_id=pipeline_id,
             result_data={"output": node.name, "params": node.config},
-            input_hash=node.config_hash,
+            input_hash=node.effective_hash,
             computed_at=datetime.now(timezone.utc),
         )
         session.add(node_result)
