@@ -158,19 +158,6 @@ async def delete_pipeline(pipeline_id: uuid.UUID):
 )
 async def create_node(pipeline_id: uuid.UUID, payload: CreateNodePayload):
     async with AsyncSessionLocal() as session:
-        config_hash = _compute_hash(payload.config)
-
-        node = Node(
-            pipeline_id=pipeline_id,
-            name=payload.name,
-            node_type=payload.node_type,
-            config=payload.config,
-            config_hash=config_hash,
-            effective_hash=config_hash,
-            created_at=datetime.now(timezone.utc),
-        )
-        session.add(node)
-
         max_nodes = int(os.getenv("MAX_NODES_PER_PIPELINE", "100"))
         existing = await session.execute(
             select(Node).where(Node.pipeline_id == pipeline_id)
@@ -193,6 +180,19 @@ async def create_node(pipeline_id: uuid.UUID, payload: CreateNodePayload):
                 status_code=400,
                 detail=f"node_type must be one of {valid_types}",
             )
+
+        config_hash = _compute_hash(payload.config)
+
+        node = Node(
+            pipeline_id=pipeline_id,
+            name=payload.name,
+            node_type=payload.node_type,
+            config=payload.config,
+            config_hash=config_hash,
+            effective_hash=config_hash,
+            created_at=datetime.now(timezone.utc),
+        )
+        session.add(node)
 
         await session.commit()
         await session.refresh(node)
@@ -305,9 +305,41 @@ async def delete_node(pipeline_id: uuid.UUID, node_id: uuid.UUID):
 )
 async def add_edge(pipeline_id: uuid.UUID, payload: CreateEdgePayload):
     async with AsyncSessionLocal() as session:
+        max_edges = int(os.getenv("MAX_EDGES_PER_PIPELINE", "200"))
+        existing = await session.execute(
+            select(Edge).where(Edge.pipeline_id == pipeline_id)
+        )
+        if len(list(existing.scalars().all())) >= max_edges:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Pipeline already has the maximum of {max_edges} edges",
+            )
+
+        endpoint_ids = {payload.from_node_id, payload.to_node_id}
+        found = await session.execute(
+            select(Node.id).where(
+                Node.id.in_(endpoint_ids),
+                Node.pipeline_id == pipeline_id,
+            )
+        )
+        missing = endpoint_ids - set(found.scalars().all())
+        if missing:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "Node(s) not found in this pipeline: "
+                    + ", ".join(str(n) for n in missing)
+                ),
+            )
+
         print(
             f"Adding edge {payload.from_node_id} -> {payload.to_node_id}"
         )
+        if payload.from_node_id == payload.to_node_id:
+            raise HTTPException(
+                status_code=409,
+                detail="Adding this edge would create a cycle",
+            )
         downstream = await _get_downstream_nodes(session, pipeline_id, payload.to_node_id)
         if payload.from_node_id in downstream:
             raise HTTPException(
@@ -320,16 +352,6 @@ async def add_edge(pipeline_id: uuid.UUID, payload: CreateEdgePayload):
             to_node_id=payload.to_node_id,
         )
         session.add(edge)
-
-        max_edges = int(os.getenv("MAX_EDGES_PER_PIPELINE", "200"))
-        existing = await session.execute(
-            select(Edge).where(Edge.pipeline_id == pipeline_id)
-        )
-        if len(list(existing.scalars().all())) >= max_edges:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Pipeline already has the maximum of {max_edges} edges",
-            )
 
         await session.commit()
         await session.refresh(edge)
