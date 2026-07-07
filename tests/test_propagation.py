@@ -2,7 +2,6 @@ import pytest
 from httpx import AsyncClient
 
 
-# @pytest.mark.skip(reason="Feature not implemented — acceptance criterion")
 @pytest.mark.asyncio
 async def test_update_config_recomputes_effective_hash(
     client: AsyncClient, pipeline_with_chain: dict
@@ -33,7 +32,6 @@ async def test_update_config_recomputes_effective_hash(
     )
 
 
-# @pytest.mark.skip(reason="Feature not implemented — acceptance criterion")
 @pytest.mark.asyncio
 async def test_effective_hash_changes_when_upstream_config_changes(
     client: AsyncClient, pipeline_with_chain: dict

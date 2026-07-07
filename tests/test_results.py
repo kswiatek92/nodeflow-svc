@@ -2,7 +2,6 @@ import pytest
 from httpx import AsyncClient
 
 
-@pytest.mark.skip(reason="Feature not implemented — acceptance criterion")
 @pytest.mark.asyncio
 async def test_result_becomes_stale_when_own_config_changes(
     client: AsyncClient, pipeline_with_chain: dict
@@ -38,7 +37,6 @@ async def test_result_becomes_stale_when_own_config_changes(
     assert result["is_stale"] is True
 
 
-@pytest.mark.skip(reason="Feature not implemented — acceptance criterion")
 @pytest.mark.asyncio
 async def test_result_becomes_stale_when_upstream_changes(
     client: AsyncClient, pipeline_with_chain: dict
