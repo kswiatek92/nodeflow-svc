@@ -12,5 +12,6 @@ class NodeResultResponse(BaseModel):
     result_data: dict[str, Any]
     input_hash: str
     computed_at: datetime
+    is_stale: bool = False
 
     model_config = {"from_attributes": True}
