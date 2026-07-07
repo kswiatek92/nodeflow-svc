@@ -95,3 +95,22 @@ pytest
   → 409.
 
 New tests for the three edge cases live in `tests/test_edges.py`.
+
+### Noticed, not fixed
+
+Things I'd address before merging to `main`, left out to stay inside the
+timebox:
+
+- **Layer discipline: everything is in the router.** Hashing, graph traversal,
+  validation, limits and transaction handling all live in the endpoint
+  functions. The graph/hash helpers also take a `session` and query mid-
+  algorithm, so they can't be unit-tested without Postgres. I'd extract a
+  service layer (use-cases + transaction boundary) and a repository layer
+  (queries), and make the graph/hash logic pure. Left as-is — it's a larger
+  refactor than the task scope and I didn't want to destabilise a green suite.
+- **N+1 queries in graph traversal.** `_get_downstream_nodes` runs one query
+  per node, and `_compute_effective_hash` runs two per node inside the
+  propagation loop — so one PATCH on a deep graph is O(N) round-trips. Correct
+  but not scalable; I'd load edges/nodes once and traverse in memory.
+- **`print()` instead of logging.** Left from the original code; would move to
+  the standard `logging` module.
