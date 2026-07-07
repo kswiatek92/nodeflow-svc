@@ -339,6 +339,8 @@ async def compute_node(pipeline_id: uuid.UUID, node_id: uuid.UUID):
             )
         )
         node = result.scalar_one_or_none()
+        if not node:
+            raise HTTPException(status_code=404, detail="Node not found")
 
         node_result = NodeResult(
             node_id=node_id,
@@ -362,7 +364,22 @@ async def list_results(pipeline_id: uuid.UUID):
         result = await session.execute(
             select(NodeResult).where(NodeResult.pipeline_id == pipeline_id)
         )
-        return list(result.scalars().all())
+        results = list(result.scalars().all())
+
+        node_ids = {r.node_id for r in results}
+        nodes_result = await session.execute(
+            select(Node).where(Node.id.in_(node_ids))
+        )
+        effective_by_id = {
+            node.id: node.effective_hash for node in nodes_result.scalars().all()
+        }
 
 
-# TODO: add staleness detection — results should indicate whether input_hash still matches the node's effective_hash
+        return [
+            NodeResultResponse.model_validate(node).model_copy(
+                update={
+                    "is_stale": node.input_hash != effective_by_id.get(node.node_id)
+                }
+            )
+            for node in results
+        ]
