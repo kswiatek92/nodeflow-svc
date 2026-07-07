@@ -79,3 +79,19 @@ docker compose up app     # start the service (http://localhost:8000)
 pip install -e ".[dev]"
 pytest
 ```
+
+## Task 3 — Notes
+
+### Fixed
+
+- **`create_node`: validate before mutating the session.** Limit/config/type
+  checks ran *after* `session.add()`, and the limit count autoflushed the
+  pending node (off-by-one). Moved all checks ahead of the insert.
+- **`add_edge`: same ordering fix** for the `MAX_EDGES_PER_PIPELINE` check.
+- **`add_edge`: check both endpoints exist in the pipeline.** Edges to a
+  missing or foreign node used to create a dangling row / FK 500 — now a 404.
+- **`add_edge`: reject self-loops.** `A -> A` slipped past cycle detection
+  (`_get_downstream_nodes` skips its start node), so added a `from == to` guard
+  → 409.
+
+New tests for the three edge cases live in `tests/test_edges.py`.
