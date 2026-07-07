@@ -74,6 +74,39 @@ async def _get_downstream_nodes(session, pipeline_id, node_id):
     return downstream
 
 
+async def _propagate_effective_hashes(session, pipeline_id, start_node_id):
+    affected = set(
+        await _get_downstream_nodes(session, pipeline_id, start_node_id)
+    )
+    if not affected:
+        return
+
+    edges_result = await session.execute(
+        select(Edge).where(Edge.pipeline_id == pipeline_id)
+    )
+    in_degree = {node_id: 0 for node_id in affected}
+    children = {node_id: [] for node_id in affected}
+    for edge in edges_result.scalars().all():
+        if edge.from_node_id in affected and edge.to_node_id in affected:
+            in_degree[edge.to_node_id] += 1
+            children[edge.from_node_id].append(edge.to_node_id)
+
+    nodes_result = await session.execute(
+        select(Node).where(Node.id.in_(affected))
+    )
+    nodes_by_id = {n.id: n for n in nodes_result.scalars().all()}
+
+    queue = [nid for nid in affected if in_degree[nid] == 0]
+    while queue:
+        current = queue.pop(0)
+        node = nodes_by_id[current]
+        node.effective_hash = await _compute_effective_hash(session, node)
+        for child in children[current]:
+            in_degree[child] -= 1
+            if in_degree[child] == 0:
+                queue.append(child)
+
+
 @router.post("", status_code=201, response_model=PipelineResponse)
 async def create_pipeline(payload: CreatePipelinePayload):
     async with AsyncSessionLocal() as session:
@@ -243,6 +276,7 @@ async def update_node_config(
         node.config = payload.config
         node.config_hash = _compute_hash(payload.config)
         node.effective_hash = await _compute_effective_hash(session, node)
+        await _propagate_effective_hashes(session, pipeline_id, node_id)
 
         await session.commit()
         await session.refresh(node)
